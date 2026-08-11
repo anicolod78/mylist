@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter --version)",
+      "Bash(flutter create *)",
+      "Bash(flutter pub *)",
+      "Bash(flutter analyze *)",
+      "Bash(flutter test *)",
+      "Bash(flutter build *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://127.0.0.1:8080/main.dart.js)",
+      "Bash(curl -s http://127.0.0.1:8080/main.dart.js)",
+      "Bash(kill %1)",
+      "Bash(find \"/c/Program Files/Flutter\" -iname \"MaterialIcons-Regular.otf\" 2>/dev/null | head -5)",
+      "Bash(dart run *)",
+      "Bash(tee __TRACKED_VAR__/apk_build.log)",
+      "Bash(kill -0 %%)",
+      "Bash(:)",
+      "Bash(mkdir -p assets/fonts)",
+      "Bash(curl -fsSL -o assets/fonts/PatrickHand-Regular.ttf \"https://github.com/google/fonts/raw/main/ofl/patrickhand/PatrickHand-Regular.ttf\")",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}, %{size_download} bytes\\\\n\" \"http://127.0.0.1:8080/assets/assets/fonts/PatrickHand-Regular.ttf\")",
+      "Bash(curl -s \"http://127.0.0.1:8080/assets/FontManifest.json\")",
+      "Bash(break)"
+    ]
+  }
+}
