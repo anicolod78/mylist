@@ -38,7 +38,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /lists/{listId} {
-      allow read, write: if request.auth != null;
+      // 'get' (accesso per ID) ma NON 'list' → nessuno può enumerare le liste
+      allow get, write: if request.auth != null;
+
       match /items/{itemId} {
         allow read, write: if request.auth != null;
       }
@@ -49,8 +51,9 @@ service cloud.firestore {
 
 Significato: può leggere/scrivere solo un dispositivo autenticato (anche in
 forma anonima) che **conosce l'ID della lista** (l'ID lungo e casuale fa da
-chiave d'accesso). È un buon compromesso per un prototipo; si può irrigidire in
-seguito (es. lista membri per ogni lista).
+chiave d'accesso). Usando `get` invece di `read` sulla collezione `lists`,
+nessuno può **elencare** tutte le liste: senza conoscerne l'ID non trova nulla.
+Ulteriore rafforzamento possibile: una lista membri (uid) per ogni lista.
 
 ## 5. Ricompila
 ```bash
