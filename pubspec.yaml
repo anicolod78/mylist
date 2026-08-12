@@ -66,10 +66,11 @@ flutter_launcher_icons:
   android: true
   web:
     generate: true
-    background_color: "#546E7A"
-    theme_color: "#546E7A"
+    background_color: "#7E57C2"
+    theme_color: "#7E57C2"
   image_path: "assets/icon/icon.png"
-  adaptive_icon_background: "#546E7A"
+  # Sfondo gradiente (immagine) per mantenere il look anche sulle adaptive icon.
+  adaptive_icon_background: "assets/icon/icon_bg.png"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"
 
 # For information on the generic Dart part of this file, see the
