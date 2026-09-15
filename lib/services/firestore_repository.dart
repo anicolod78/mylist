@@ -77,6 +77,15 @@ class FirestoreRepository {
             ));
   }
 
+  /// Lettura una tantum degli elementi (usata dal task di background del
+  /// widget, che non può tenere aperto uno stream).
+  Future<List<ShoppingItem>> fetchItemsOnce(String listId) async {
+    final snap = await _items(listId)
+        .orderBy('createdAt', descending: true)
+        .get();
+    return snap.docs.map(_itemFromDoc).toList();
+  }
+
   ShoppingItem _itemFromDoc(
       QueryDocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data();

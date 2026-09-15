@@ -1,14 +1,19 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import 'package:workmanager/workmanager.dart';
 
 import 'firebase_options.dart';
 import 'screens/lists_screen.dart';
 import 'services/firestore_repository.dart';
 import 'services/followed_lists_store.dart';
 import 'services/font_controller.dart';
+import 'services/home_widget_service.dart';
 import 'services/share_service.dart';
+import 'services/widget_background.dart';
 import 'state/followed_lists_controller.dart';
 
 /// Chiave globale per mostrare SnackBar anche da fuori l'albero dei widget.
@@ -17,9 +22,29 @@ final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
 
 const Color kBrandBlueGrey = Color(0xFF546E7A);
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _setupWidgetBackground();
   runApp(const MyListApp());
+}
+
+/// Registra il task periodico che aggiorna il widget della home anche ad app
+/// chiusa (solo Android; su altre piattaforme è saltato).
+Future<void> _setupWidgetBackground() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  try {
+    await Workmanager().initialize(callbackDispatcher);
+    await Workmanager().registerPeriodicTask(
+      kWidgetRefreshTask,
+      kWidgetRefreshTask,
+      frequency: const Duration(minutes: 15),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      constraints: Constraints(networkType: NetworkType.connected),
+    );
+  } catch (_) {
+    // Piattaforma senza WorkManager o registrazione fallita: si prosegue
+    // comunque con l'aggiornamento in foreground.
+  }
 }
 
 class MyListApp extends StatefulWidget {
@@ -34,6 +59,7 @@ class _MyListAppState extends State<MyListApp> {
   late final FontController _fontController;
   late final FirestoreRepository _repo;
   late final FollowedListsController _listsController;
+  late final HomeWidgetService _homeWidget;
   late final Future<void> _bootstrap;
 
   @override
@@ -44,7 +70,11 @@ class _MyListAppState extends State<MyListApp> {
     _repo = FirestoreRepository();
     _listsController =
         FollowedListsController(_repo, FollowedListsStore())..init();
-    _bootstrap = _initFirebase();
+    _homeWidget = HomeWidgetService();
+    // Il widget della home si aggancia alla preferita solo dopo che Firebase è
+    // pronto (le query Firestore richiedono l'inizializzazione completata).
+    _bootstrap = _initFirebase()
+        .then((_) => _homeWidget.bind(_repo, _listsController));
   }
 
   /// Inizializza Firebase e autentica il dispositivo in modo anonimo.
@@ -62,6 +92,7 @@ class _MyListAppState extends State<MyListApp> {
   void dispose() {
     _shareService.dispose();
     _fontController.dispose();
+    _homeWidget.dispose();
     _listsController.dispose();
     super.dispose();
   }

@@ -47,6 +47,8 @@ dependencies:
   cloud_firestore: ^6.8.0
   firebase_auth: ^6.5.7
   encrypt: ^5.0.3
+  home_widget: ^0.9.4
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:

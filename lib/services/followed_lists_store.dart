@@ -10,6 +10,11 @@ import '../models/shopping_list_meta.dart';
 class FollowedListsStore {
   static const _kLists = 'followed_lists_v1';
   static const _kLast = 'last_list_id_v1';
+  static const _kFavorite = 'favorite_list_id_v1';
+
+  // Esposte per l'isolate di background del widget (legge le stesse prefs).
+  static const kListsKey = _kLists;
+  static const kFavoriteKey = _kFavorite;
 
   Future<List<ShoppingListMeta>> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -44,6 +49,21 @@ class FollowedListsStore {
       await prefs.remove(_kLast);
     } else {
       await prefs.setString(_kLast, id);
+    }
+  }
+
+  /// ID della lista preferita (aperta automaticamente all'avvio).
+  Future<String?> favoriteId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kFavorite);
+  }
+
+  Future<void> setFavoriteId(String? id) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (id == null) {
+      await prefs.remove(_kFavorite);
+    } else {
+      await prefs.setString(_kFavorite, id);
     }
   }
 }

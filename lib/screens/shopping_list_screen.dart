@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/shopping_item.dart';
 import '../services/font_controller.dart';
 import '../services/share_service.dart';
+import '../state/followed_lists_controller.dart';
 import '../state/shopping_list_provider.dart';
 import '../widgets/sharing_id_dialog.dart';
 import '../widgets/text_input_dialog.dart';
@@ -13,10 +14,12 @@ import '../widgets/text_input_dialog.dart';
 class ShoppingListScreen extends StatefulWidget {
   const ShoppingListScreen({
     super.key,
+    required this.listId,
     required this.listName,
     required this.shareCode,
   });
 
+  final String listId;
   final String listName;
   final String shareCode;
 
@@ -168,6 +171,24 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
             status: provider.syncStatus,
             onTap: (msg) => _snack(msg),
           ),
+          Builder(builder: (context) {
+            final isFav =
+                context.watch<FollowedListsController>().isFavorite(widget.listId);
+            return IconButton(
+              tooltip: isFav
+                  ? 'Preferita (si apre all\'avvio)'
+                  : 'Imposta come preferita',
+              icon: Icon(isFav ? Icons.star : Icons.star_border,
+                  color: isFav ? const Color(0xFFFFD54F) : null),
+              onPressed: () {
+                final c = context.read<FollowedListsController>();
+                c.setFavorite(isFav ? null : widget.listId);
+                _snack(isFav
+                    ? 'Preferita rimossa'
+                    : 'Questa lista si aprirà all\'avvio');
+              },
+            );
+          }),
           IconButton(
             tooltip: 'Condividi accesso (ID)',
             icon: const Icon(Icons.group_add),

@@ -11,26 +11,33 @@ import '../widgets/text_input_dialog.dart';
 import 'shopping_list_screen.dart';
 
 /// Schermata iniziale: elenco delle liste seguite dal dispositivo, con
-/// creazione di una nuova lista e aggiunta di una lista esistente tramite ID.
-class ListsScreen extends StatelessWidget {
+/// creazione/aggiunta di liste, gestione della lista preferita e apertura
+/// automatica della preferita all'avvio.
+class ListsScreen extends StatefulWidget {
   const ListsScreen({super.key});
 
-  void _snack(BuildContext context, String msg) {
+  @override
+  State<ListsScreen> createState() => _ListsScreenState();
+}
+
+class _ListsScreenState extends State<ListsScreen> {
+  void _snack(String msg) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  Future<void> _openList(BuildContext context, ShoppingListMeta meta) async {
+  Future<void> _openList(ShoppingListMeta meta) async {
     final controller = context.read<FollowedListsController>();
     final repo = context.read<FirestoreRepository>();
     await controller.setLastSelected(meta.id);
-    if (!context.mounted) return;
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChangeNotifierProvider(
           create: (_) => ShoppingListProvider(repo, meta.id, meta.keyBytes),
           child: ShoppingListScreen(
+            listId: meta.id,
             listName: meta.name,
             shareCode: buildShareCode(meta.id, meta.keyBytes),
           ),
@@ -39,7 +46,7 @@ class ListsScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _createList(BuildContext context) async {
+  Future<void> _createList() async {
     final name = await showDialog<String>(
       context: context,
       builder: (_) => const TextInputDialog(
@@ -48,22 +55,22 @@ class ListsScreen extends StatelessWidget {
         confirmLabel: 'Crea',
       ),
     );
-    if (name == null || !context.mounted) return;
+    if (name == null || !mounted) return;
     final controller = context.read<FollowedListsController>();
     try {
       final meta = await controller.createList(name);
-      if (!context.mounted) return;
+      if (!mounted) return;
       await showSharingIdDialog(context,
           listName: meta.name,
           shareCode: buildShareCode(meta.id, meta.keyBytes));
-      if (!context.mounted) return;
-      await _openList(context, meta);
+      if (!mounted) return;
+      await _openList(meta);
     } catch (_) {
-      if (context.mounted) _snack(context, 'Errore nella creazione della lista.');
+      if (mounted) _snack('Errore nella creazione della lista.');
     }
   }
 
-  Future<void> _addByCode(BuildContext context) async {
+  Future<void> _addByCode() async {
     final code = await showDialog<String>(
       context: context,
       builder: (_) => const TextInputDialog(
@@ -74,19 +81,14 @@ class ListsScreen extends StatelessWidget {
         confirmLabel: 'Aggiungi',
       ),
     );
-    if (code == null || !context.mounted) return;
+    if (code == null || !mounted) return;
     final controller = context.read<FollowedListsController>();
     final error = await controller.addByCode(code);
-    if (!context.mounted) return;
-    if (error != null) {
-      _snack(context, error);
-    } else {
-      _snack(context, 'Lista aggiunta.');
-    }
+    if (!mounted) return;
+    _snack(error ?? 'Lista aggiunta.');
   }
 
-  Future<void> _confirmRemove(
-      BuildContext context, ShoppingListMeta meta) async {
+  Future<void> _confirmRemove(ShoppingListMeta meta) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -94,7 +96,7 @@ class ListsScreen extends StatelessWidget {
         content: Text(
           'Vuoi togliere "${meta.name}" da questo dispositivo?\n'
           'La lista resta su Firestore e sugli altri dispositivi; potrai '
-          'riaggiungerla con il suo ID.',
+          'riaggiungerla con il suo codice.',
         ),
         actions: [
           TextButton(
@@ -108,7 +110,7 @@ class ListsScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true && context.mounted) {
+    if (ok == true && mounted) {
       await context.read<FollowedListsController>().removeLocal(meta.id);
     }
   }
@@ -116,6 +118,17 @@ class ListsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<FollowedListsController>();
+
+    // Apertura automatica della lista preferita, una sola volta per avvio.
+    if (!controller.loading && !controller.startupAutoOpenDone) {
+      controller.startupAutoOpenDone = true;
+      final fav = controller.favorite;
+      if (fav != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openList(fav);
+        });
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -138,36 +151,57 @@ class ListsScreen extends StatelessWidget {
                   separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (context, i) {
                     final meta = controller.lists[i];
+                    final fav = controller.isFavorite(meta.id);
                     return ListTile(
-                      leading: const Icon(Icons.list_alt),
+                      leading: Icon(
+                        fav ? Icons.star : Icons.list_alt,
+                        color: fav ? const Color(0xFFFFC107) : null,
+                      ),
                       title: Text(meta.name),
                       subtitle: Text(
-                        'ID: ${meta.id}',
+                        fav ? 'Preferita · si apre all\'avvio' : 'ID: ${meta.id}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      onTap: () => _openList(context, meta),
+                      onTap: () => _openList(meta),
                       trailing: PopupMenuButton<String>(
                         onSelected: (v) {
-                          if (v == 'share') {
-                            showSharingIdDialog(context,
-                                listName: meta.name,
-                                shareCode:
-                                    buildShareCode(meta.id, meta.keyBytes));
-                          } else if (v == 'remove') {
-                            _confirmRemove(context, meta);
+                          switch (v) {
+                            case 'favorite':
+                              controller.setFavorite(fav ? null : meta.id);
+                              _snack(fav
+                                  ? 'Preferita rimossa'
+                                  : '"${meta.name}" si aprirà all\'avvio');
+                            case 'share':
+                              showSharingIdDialog(context,
+                                  listName: meta.name,
+                                  shareCode:
+                                      buildShareCode(meta.id, meta.keyBytes));
+                            case 'remove':
+                              _confirmRemove(meta);
                           }
                         },
-                        itemBuilder: (_) => const [
+                        itemBuilder: (_) => [
                           PopupMenuItem(
+                            value: 'favorite',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                  fav ? Icons.star_border : Icons.star),
+                              title: Text(fav
+                                  ? 'Rimuovi dai preferiti'
+                                  : 'Apri all\'avvio (preferita)'),
+                            ),
+                          ),
+                          const PopupMenuItem(
                             value: 'share',
                             child: ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: Icon(Icons.share),
-                              title: Text('Condividi ID'),
+                              title: Text('Condividi codice'),
                             ),
                           ),
-                          PopupMenuItem(
+                          const PopupMenuItem(
                             value: 'remove',
                             child: ListTile(
                               contentPadding: EdgeInsets.zero,
@@ -186,7 +220,7 @@ class ListsScreen extends StatelessWidget {
         children: [
           FloatingActionButton.extended(
             heroTag: 'add_by_id',
-            onPressed: () => _addByCode(context),
+            onPressed: _addByCode,
             icon: const Icon(Icons.input),
             label: const Text('Aggiungi con ID'),
             backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
@@ -196,7 +230,7 @@ class ListsScreen extends StatelessWidget {
           const SizedBox(height: 12),
           FloatingActionButton.extended(
             heroTag: 'create',
-            onPressed: () => _createList(context),
+            onPressed: _createList,
             icon: const Icon(Icons.add),
             label: const Text('Nuova lista'),
           ),
@@ -222,8 +256,8 @@ class _EmptyLists extends StatelessWidget {
             Text('Nessuna lista', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
             Text(
-              'Crea una nuova lista e condividine l\'ID, oppure aggiungi una '
-              'lista esistente con l\'ID ricevuto da un altro dispositivo.',
+              'Crea una nuova lista e condividine il codice, oppure aggiungi una '
+              'lista esistente con il codice ricevuto da un altro dispositivo.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium,
             ),
