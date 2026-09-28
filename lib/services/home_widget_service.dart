@@ -46,7 +46,7 @@ class HomeWidgetService {
     _sub = _repo!.itemsStream(fav.id).listen((snap) {
       final pending = snap.items
           .where((i) => !i.purchased)
-          .map((i) => crypto.decryptText(i.name))
+          .map((i) => widgetItemFromEncrypted(crypto, i.name, i.category))
           .toList();
       final c = renderWidgetContent(fav.name, pending);
       pushWidgetData(c.title, c.body);

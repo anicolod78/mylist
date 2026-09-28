@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../services/font_controller.dart';
 import '../services/share_service.dart';
@@ -141,17 +142,20 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
 
   Future<void> _editItem(
       ShoppingListProvider provider, ShoppingItem item) async {
-    final result = await showDialog<String>(
+    final result = await showDialog<_EditResult>(
       context: context,
-      builder: (ctx) => TextInputDialog(
-        title: 'Modifica elemento',
-        initialValue: item.name,
-        confirmLabel: 'Salva',
+      builder: (ctx) => _EditItemDialog(
+        initialName: item.name,
+        // override corrente (null = automatico)
+        overrideCategory: item.category == null
+            ? null
+            : ShoppingCategory.byId(item.category),
+        autoCategory: ShoppingCategory.classify(item.name),
       ),
     );
-    if (result != null && result.trim().isNotEmpty) {
-      provider.editItem(item.id, result);
-    }
+    if (result == null || result.name.trim().isEmpty) return;
+    provider.editItem(item.id, result.name);
+    provider.setCategory(item.id, result.auto ? null : result.category);
   }
 
   @override
@@ -263,42 +267,40 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       return _EmptyState(onPaste: () => _pasteMessage(provider));
     }
 
-    final pending = provider.pending;
+    final grouped = provider.pendingGrouped;
     final purchased = provider.purchased;
+
+    _ItemTile tile(item) => _ItemTile(
+          item: item,
+          fontFamily: fontFamily,
+          onToggle: () => provider.togglePurchased(item.id),
+          onEdit: () => _editItem(provider, item),
+          onDelete: () => provider.removeItem(item.id),
+        );
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
       children: [
-        _SectionHeader(
-          label: 'Da comprare',
-          count: pending.length,
-        ),
-        if (pending.isEmpty)
+        if (grouped.isEmpty)
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text('Tutto spuntato! Conferma gli acquisti qui sotto.'),
           )
         else
-          ...pending.map((item) => _ItemTile(
-                item: item,
-                fontFamily: fontFamily,
-                onToggle: () => provider.togglePurchased(item.id),
-                onEdit: () => _editItem(provider, item),
-                onDelete: () => provider.removeItem(item.id),
-              )),
+          for (final g in grouped) ...[
+            _SectionHeader(
+              label: '${g.category.emoji}  ${g.category.label}',
+              count: g.items.length,
+            ),
+            ...g.items.map(tile),
+          ],
         if (purchased.isNotEmpty) ...[
           const Divider(height: 24),
           _SectionHeader(
             label: 'Acquistati (in attesa di conferma)',
             count: purchased.length,
           ),
-          ...purchased.map((item) => _ItemTile(
-                item: item,
-                fontFamily: fontFamily,
-                onToggle: () => provider.togglePurchased(item.id),
-                onEdit: () => _editItem(provider, item),
-                onDelete: () => provider.removeItem(item.id),
-              )),
+          ...purchased.map(tile),
         ],
       ],
     );
@@ -353,6 +355,109 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Risultato del dialog di modifica: nome + scelta categoria.
+class _EditResult {
+  const _EditResult({required this.name, required this.category, required this.auto});
+  final String name;
+  final ShoppingCategory? category;
+  final bool auto; // true = categoria automatica (nessun override)
+}
+
+/// Dialog di modifica di un articolo: nome + settore merceologico.
+class _EditItemDialog extends StatefulWidget {
+  const _EditItemDialog({
+    required this.initialName,
+    required this.overrideCategory,
+    required this.autoCategory,
+  });
+
+  final String initialName;
+  final ShoppingCategory? overrideCategory;
+  final ShoppingCategory autoCategory;
+
+  @override
+  State<_EditItemDialog> createState() => _EditItemDialogState();
+}
+
+class _EditItemDialogState extends State<_EditItemDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialName);
+  static const _auto = 'auto';
+  late String _selected = widget.overrideCategory?.id ?? _auto;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Modifica elemento'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Nome',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String>(
+            initialValue: _selected,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Settore',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              DropdownMenuItem(
+                value: _auto,
+                child: Text(
+                  'Automatico (${widget.autoCategory.emoji} ${widget.autoCategory.label})',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              ...ShoppingCategory.values.map(
+                (c) => DropdownMenuItem(
+                  value: c.id,
+                  child: Text('${c.emoji}  ${c.label}',
+                      overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ],
+            onChanged: (v) => setState(() => _selected = v ?? _auto),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annulla'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            context,
+            _EditResult(
+              name: _controller.text,
+              auto: _selected == _auto,
+              category: _selected == _auto
+                  ? null
+                  : ShoppingCategory.byId(_selected),
+            ),
+          ),
+          child: const Text('Salva'),
+        ),
+      ],
     );
   }
 }

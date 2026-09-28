@@ -14,11 +14,16 @@ class ShoppingItem {
   /// Momento di inserimento, usato per ordinare la lista.
   final DateTime createdAt;
 
+  /// Override manuale della categoria (id di ShoppingCategory). Se null, la
+  /// categoria viene dedotta automaticamente dal nome.
+  final String? category;
+
   ShoppingItem({
     String? id,
     required this.name,
     this.purchased = false,
     DateTime? createdAt,
+    this.category,
   })  : id = id ?? const Uuid().v4(),
         createdAt = createdAt ?? DateTime.now();
 
@@ -27,6 +32,7 @@ class ShoppingItem {
         name: name ?? this.name,
         purchased: purchased ?? this.purchased,
         createdAt: createdAt,
+        category: category,
       );
 
   Map<String, dynamic> toJson() => {
@@ -34,6 +40,7 @@ class ShoppingItem {
         'name': name,
         'purchased': purchased,
         'createdAt': createdAt.toIso8601String(),
+        if (category != null) 'category': category,
       };
 
   factory ShoppingItem.fromJson(Map<String, dynamic> json) => ShoppingItem(
@@ -42,5 +49,6 @@ class ShoppingItem {
         purchased: json['purchased'] as bool? ?? false,
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
             DateTime.now(),
+        category: json['category'] as String?,
       );
 }

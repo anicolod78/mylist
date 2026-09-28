@@ -95,6 +95,7 @@ class FirestoreRepository {
       name: (data['name'] as String?) ?? '',
       purchased: (data['purchased'] as bool?) ?? false,
       createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+      category: data['category'] as String?,
     );
   }
 
@@ -128,6 +129,13 @@ class FirestoreRepository {
 
   Future<void> rename(String listId, String itemId, String name) {
     return _items(listId).doc(itemId).update({'name': name});
+  }
+
+  /// Imposta (o rimuove, con [encCategory] null) l'override di categoria.
+  Future<void> setCategory(String listId, String itemId, String? encCategory) {
+    return _items(listId).doc(itemId).update({
+      'category': encCategory ?? FieldValue.delete(),
+    });
   }
 
   Future<void> remove(String listId, String itemId) {

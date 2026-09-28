@@ -57,7 +57,7 @@ Future<void> refreshFavoriteWidget() async {
   final crypto = ListCrypto(meta.keyBytes);
   final pending = items
       .where((i) => !i.purchased)
-      .map((i) => crypto.decryptText(i.name))
+      .map((i) => widgetItemFromEncrypted(crypto, i.name, i.category))
       .toList();
 
   final c = renderWidgetContent(meta.name, pending);

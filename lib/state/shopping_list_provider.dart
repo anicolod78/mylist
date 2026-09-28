@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../services/crypto_service.dart';
 import '../services/firestore_repository.dart';
 import '../services/message_parser.dart';
+
+/// Un gruppo di articoli appartenenti allo stesso settore merceologico.
+typedef CategoryGroup = ({ShoppingCategory category, List<ShoppingItem> items});
 
 /// Stato di sincronizzazione della lista con il server.
 enum SyncStatus {
@@ -34,9 +38,7 @@ class ShoppingListProvider extends ChangeNotifier {
     _sub = _repo.itemsStream(listId).listen((snap) {
       _items
         ..clear()
-        ..addAll(snap.items.map(
-          (i) => i.copyWith(name: _crypto.decryptText(i.name)),
-        ));
+        ..addAll(snap.items.map(_decryptItem));
       _loading = false;
       _syncStatus = _statusFrom(snap);
       notifyListeners();
@@ -65,8 +67,33 @@ class ShoppingListProvider extends ChangeNotifier {
     return SyncStatus.synced;
   }
 
+  ShoppingItem _decryptItem(ShoppingItem i) => ShoppingItem(
+        id: i.id,
+        name: _crypto.decryptText(i.name),
+        purchased: i.purchased,
+        createdAt: i.createdAt,
+        category: i.category == null ? null : _crypto.decryptText(i.category!),
+      );
+
+  /// Categoria effettiva: override manuale se presente, altrimenti dedotta.
+  ShoppingCategory categoryOf(ShoppingItem i) => i.category != null
+      ? ShoppingCategory.byId(i.category)
+      : ShoppingCategory.classify(i.name);
+
   List<ShoppingItem> get pending =>
       _items.where((i) => !i.purchased).toList();
+
+  /// Articoli da comprare raggruppati per settore, in ordine di supermercato.
+  List<CategoryGroup> get pendingGrouped {
+    final byCat = <ShoppingCategory, List<ShoppingItem>>{};
+    for (final i in _items.where((i) => !i.purchased)) {
+      byCat.putIfAbsent(categoryOf(i), () => []).add(i);
+    }
+    return ShoppingCategory.values
+        .where((c) => byCat.containsKey(c))
+        .map((c) => (category: c, items: byCat[c]!))
+        .toList();
+  }
 
   List<ShoppingItem> get purchased =>
       _items.where((i) => i.purchased).toList();
@@ -115,6 +142,15 @@ class ShoppingListProvider extends ChangeNotifier {
     _repo.rename(listId, id, _crypto.encryptText(trimmed));
   }
 
+  /// Imposta l'override di categoria; [category] null = torna ad automatico.
+  void setCategory(String id, ShoppingCategory? category) {
+    _repo.setCategory(
+      listId,
+      id,
+      category == null ? null : _crypto.encryptText(category.id),
+    );
+  }
+
   void removeItem(String id) => _repo.remove(listId, id);
 
   void confirmPurchased() {
@@ -124,9 +160,16 @@ class ShoppingListProvider extends ChangeNotifier {
   }
 
   String buildShareText() {
-    final lines = pending.map((i) => '• ${i.name}').toList();
-    if (lines.isEmpty) return 'La lista della spesa è vuota.';
-    return 'Lista della spesa:\n${lines.join('\n')}';
+    final groups = pendingGrouped;
+    if (groups.isEmpty) return 'La lista della spesa è vuota.';
+    final buffer = StringBuffer('Lista della spesa:');
+    for (final g in groups) {
+      buffer.write('\n\n${g.category.emoji} ${g.category.label}');
+      for (final i in g.items) {
+        buffer.write('\n• ${i.name}');
+      }
+    }
+    return buffer.toString();
   }
 
   bool _existsPending(String name) => _items.any(

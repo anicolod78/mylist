@@ -1,20 +1,41 @@
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../models/category.dart';
+import 'crypto_service.dart';
+
 /// Nome della classe AppWidgetProvider lato Android.
 const String kAndroidWidgetName = 'ShoppingWidgetProvider';
 
-/// Compone titolo e corpo del widget dalla lista preferita.
+/// Un articolo pendente pronto per il widget: nome + categoria effettiva.
+typedef WidgetItem = ({String name, ShoppingCategory category});
+
+/// Decifra nome e categoria di un articolo e ne ricava la categoria effettiva.
+WidgetItem widgetItemFromEncrypted(
+    ListCrypto crypto, String encName, String? encCategory) {
+  final name = crypto.decryptText(encName);
+  final category = encCategory != null
+      ? ShoppingCategory.byId(crypto.decryptText(encCategory))
+      : ShoppingCategory.classify(name);
+  return (name: name, category: category);
+}
+
+/// Compone titolo e corpo del widget dalla lista preferita, ordinando gli
+/// articoli per settore merceologico e anteponendo l'emoji della categoria.
 ({String title, String body}) renderWidgetContent(
-    String listName, List<String> pending) {
-  final title = '$listName (${pending.length})';
+    String listName, List<WidgetItem> pending) {
+  final sorted = [...pending]
+    ..sort((a, b) => a.category.index.compareTo(b.category.index));
+  final lines = sorted.map((e) => '${e.category.emoji}  ${e.name}').toList();
+
+  final title = '$listName (${lines.length})';
   final String body;
-  if (pending.isEmpty) {
+  if (lines.isEmpty) {
     body = 'Tutto preso 🎉';
   } else {
-    final shown = pending.take(8).map((n) => '•  $n').join('\n');
-    body = pending.length > 8
-        ? '$shown\n…  +${pending.length - 8} altri'
+    final shown = lines.take(8).join('\n');
+    body = lines.length > 8
+        ? '$shown\n…  +${lines.length - 8} altri'
         : shown;
   }
   return (title: title, body: body);
