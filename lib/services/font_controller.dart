@@ -15,12 +15,19 @@ class FontController extends ChangeNotifier {
   static const _kFamily = 'custom_font_family';
   static const _kBytes = 'custom_font_b64';
   static const _kName = 'custom_font_name';
+  static const _kSize = 'font_size_pt';
+
+  /// Dimensione di default e limiti (in punti) per il testo degli articoli.
+  static const double defaultSize = 22;
+  static const double minSize = 12;
+  static const double maxSize = 40;
 
   /// Limite prudenziale sulla dimensione del file font.
   static const int _maxBytes = 8 * 1024 * 1024;
 
   String _family = _defaultFamily;
   String? _customName;
+  double _fontSize = defaultSize;
 
   /// Famiglia font attualmente in uso (da passare a [TextStyle.fontFamily]).
   String get family => _family;
@@ -30,23 +37,43 @@ class FontController extends ChangeNotifier {
 
   bool get isCustom => _customName != null;
 
-  /// Carica l'eventuale font personalizzato salvato in precedenza.
+  /// Dimensione del testo degli articoli, in punti.
+  double get fontSize => _fontSize;
+
+  /// Carica le preferenze del font (dimensione + eventuale font personalizzato).
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
+
+    final size = prefs.getDouble(_kSize);
+    if (size != null) _fontSize = size.clamp(minSize, maxSize);
+
     final family = prefs.getString(_kFamily);
     final b64 = prefs.getString(_kBytes);
-    if (family == null || b64 == null) return;
+    if (family == null || b64 == null) {
+      if (size != null) notifyListeners();
+      return;
+    }
 
     try {
       final bytes = base64Decode(b64);
       await _loadFont(family, bytes);
       _family = family;
       _customName = prefs.getString(_kName);
-      notifyListeners();
     } catch (_) {
       // Font salvato non valido: torno al predefinito senza bloccare l'app.
       await _clear(prefs);
     }
+    notifyListeners();
+  }
+
+  /// Imposta la dimensione del testo (in punti) e la persiste.
+  Future<void> setFontSize(double size) async {
+    final clamped = size.clamp(minSize, maxSize).toDouble();
+    if (clamped == _fontSize) return;
+    _fontSize = clamped;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_kSize, clamped);
   }
 
   /// Apre il selettore file, carica e persiste il font scelto.

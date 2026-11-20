@@ -94,6 +94,18 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     _snack('Font predefinito ripristinato');
   }
 
+  Future<void> _pickFontSize() async {
+    final font = context.read<FontController>();
+    final chosen = await showDialog<double>(
+      context: context,
+      builder: (_) => _FontSizeDialog(
+        initial: font.fontSize,
+        fontFamily: font.family,
+      ),
+    );
+    if (chosen != null) await font.setFontSize(chosen);
+  }
+
   Future<void> _pasteMessage(ShoppingListProvider provider) async {
     final result = await showDialog<String>(
       context: context,
@@ -166,7 +178,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ShoppingListProvider>();
-    final fontFamily = context.watch<FontController>().family;
+    final font = context.watch<FontController>();
+    final fontFamily = font.family;
+    final fontSize = font.fontSize;
 
     return Scaffold(
       appBar: AppBar(
@@ -227,6 +241,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 _pickFont();
               } else if (value == 'reset') {
                 _resetFont();
+              } else if (value == 'size') {
+                _pickFontSize();
               }
             },
             itemBuilder: (ctx) {
@@ -239,6 +255,16 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                     leading: Icon(Icons.upload_file),
                     title: Text('Scegli font da file…'),
                     subtitle: Text('.ttf / .otf'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'size',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.format_size),
+                    title: const Text('Dimensione testo…'),
+                    subtitle:
+                        Text('${font.fontSize.round()} pt'),
                   ),
                 ),
                 PopupMenuItem(
@@ -261,13 +287,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       body: _LinedPaper(
         child: provider.loading
             ? const Center(child: CircularProgressIndicator())
-            : _buildBody(provider, fontFamily),
+            : _buildBody(provider, fontFamily, fontSize),
       ),
       bottomNavigationBar: _buildBottomBar(provider),
     );
   }
 
-  Widget _buildBody(ShoppingListProvider provider, String fontFamily) {
+  Widget _buildBody(
+      ShoppingListProvider provider, String fontFamily, double fontSize) {
     if (provider.isEmpty) {
       return _EmptyState(onPaste: () => _pasteMessage(provider));
     }
@@ -278,6 +305,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     _ItemTile tile(item) => _ItemTile(
           item: item,
           fontFamily: fontFamily,
+          fontSize: fontSize,
           onToggle: () => provider.togglePurchased(item.id),
           onEdit: () => _editItem(provider, item),
           onDelete: () => provider.removeItem(item.id),
@@ -467,6 +495,89 @@ class _EditItemDialogState extends State<_EditItemDialog> {
   }
 }
 
+/// Dialog per scegliere la dimensione del testo (in punti) con anteprima.
+class _FontSizeDialog extends StatefulWidget {
+  const _FontSizeDialog({required this.initial, required this.fontFamily});
+
+  final double initial;
+  final String fontFamily;
+
+  @override
+  State<_FontSizeDialog> createState() => _FontSizeDialogState();
+}
+
+class _FontSizeDialogState extends State<_FontSizeDialog> {
+  late double _size = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Dimensione testo'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFE0E0E0)),
+            ),
+            child: Text(
+              'Anteprima: pane, latte, mele',
+              style: TextStyle(
+                fontFamily: widget.fontFamily,
+                fontSize: _size,
+                height: 1.1,
+                color: const Color(0xFF1A2A33),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(Icons.text_fields, size: 18),
+              Expanded(
+                child: Slider(
+                  value: _size,
+                  min: FontController.minSize,
+                  max: FontController.maxSize,
+                  divisions:
+                      (FontController.maxSize - FontController.minSize).round(),
+                  label: '${_size.round()} pt',
+                  onChanged: (v) => setState(() => _size = v),
+                ),
+              ),
+              SizedBox(
+                width: 48,
+                child: Text('${_size.round()} pt',
+                    textAlign: TextAlign.end),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annulla'),
+        ),
+        TextButton(
+          onPressed: () =>
+              setState(() => _size = FontController.defaultSize),
+          child: const Text('Predefinita'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _size),
+          child: const Text('Fatto'),
+        ),
+      ],
+    );
+  }
+}
+
 /// Icona di stato sincronizzazione nella AppBar. Al tap mostra la descrizione.
 class _SyncIndicator extends StatelessWidget {
   const _SyncIndicator({required this.status, required this.onTap});
@@ -534,6 +645,7 @@ class _ItemTile extends StatelessWidget {
   const _ItemTile({
     required this.item,
     required this.fontFamily,
+    required this.fontSize,
     required this.onToggle,
     required this.onEdit,
     required this.onDelete,
@@ -541,6 +653,7 @@ class _ItemTile extends StatelessWidget {
 
   final ShoppingItem item;
   final String fontFamily;
+  final double fontSize;
   final VoidCallback onToggle;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -565,7 +678,7 @@ class _ItemTile extends StatelessWidget {
           item.name,
           style: TextStyle(
             fontFamily: fontFamily,
-            fontSize: 22,
+            fontSize: fontSize,
             height: 1.1,
             color: item.purchased ? Colors.grey : const Color(0xFF1A2A33),
             decoration:
