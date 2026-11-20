@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/shopping_list_meta.dart';
+import '../services/category_learning.dart';
 import '../services/crypto_service.dart';
 import '../services/firestore_repository.dart';
 import '../state/followed_lists_controller.dart';
@@ -30,12 +31,15 @@ class _ListsScreenState extends State<ListsScreen> {
   Future<void> _openList(ShoppingListMeta meta) async {
     final controller = context.read<FollowedListsController>();
     final repo = context.read<FirestoreRepository>();
+    final learning = context.read<CategoryLearning>();
     await controller.setLastSelected(meta.id);
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => ChangeNotifierProvider(
-          create: (_) => ShoppingListProvider(repo, meta.id, meta.keyBytes),
+        builder: (_) =>
+            ChangeNotifierProvider(
+          create: (_) =>
+              ShoppingListProvider(repo, meta.id, meta.keyBytes, learning),
           child: ShoppingListScreen(
             listId: meta.id,
             listName: meta.name,

@@ -150,12 +150,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
         overrideCategory: item.category == null
             ? null
             : ShoppingCategory.byId(item.category),
-        autoCategory: ShoppingCategory.classify(item.name),
+        // auto = ciò che il classificatore (anche appreso) assegnerebbe
+        autoCategory: provider.autoCategoryFor(item.name),
       ),
     );
     if (result == null || result.name.trim().isEmpty) return;
     provider.editItem(item.id, result.name);
     provider.setCategory(item.id, result.auto ? null : result.category);
+    // Se l'utente ha scelto un settore, lo impara per gli articoli futuri.
+    if (!result.auto && result.category != null) {
+      provider.rememberCategory(result.name, result.category!);
+    }
   }
 
   @override

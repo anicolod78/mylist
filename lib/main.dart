@@ -8,6 +8,7 @@ import 'package:workmanager/workmanager.dart';
 
 import 'firebase_options.dart';
 import 'screens/lists_screen.dart';
+import 'services/category_learning.dart';
 import 'services/firestore_repository.dart';
 import 'services/followed_lists_store.dart';
 import 'services/font_controller.dart';
@@ -59,6 +60,7 @@ class _MyListAppState extends State<MyListApp> {
   late final FontController _fontController;
   late final FirestoreRepository _repo;
   late final FollowedListsController _listsController;
+  late final CategoryLearning _categoryLearning;
   late final HomeWidgetService _homeWidget;
   late final Future<void> _bootstrap;
 
@@ -70,11 +72,12 @@ class _MyListAppState extends State<MyListApp> {
     _repo = FirestoreRepository();
     _listsController =
         FollowedListsController(_repo, FollowedListsStore())..init();
+    _categoryLearning = CategoryLearning()..load();
     _homeWidget = HomeWidgetService();
     // Il widget della home si aggancia alla preferita solo dopo che Firebase è
     // pronto (le query Firestore richiedono l'inizializzazione completata).
-    _bootstrap = _initFirebase()
-        .then((_) => _homeWidget.bind(_repo, _listsController));
+    _bootstrap = _initFirebase().then(
+        (_) => _homeWidget.bind(_repo, _listsController, _categoryLearning));
   }
 
   /// Inizializza Firebase e autentica il dispositivo in modo anonimo.
@@ -110,6 +113,7 @@ class _MyListAppState extends State<MyListApp> {
         ChangeNotifierProvider.value(value: _listsController),
         Provider<ShareService>.value(value: _shareService),
         Provider<FirestoreRepository>.value(value: _repo),
+        Provider<CategoryLearning>.value(value: _categoryLearning),
       ],
       child: MaterialApp(
         title: 'Lista spesa',

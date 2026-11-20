@@ -8,6 +8,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../firebase_options.dart';
 import '../models/shopping_list_meta.dart';
+import 'category_learning.dart';
 import 'crypto_service.dart';
 import 'firestore_repository.dart';
 import 'followed_lists_store.dart';
@@ -52,12 +53,15 @@ Future<void> refreshFavoriteWidget() async {
     return;
   }
 
+  final learning = CategoryLearning();
+  await learning.load();
+
   final repo = FirestoreRepository();
   final items = await repo.fetchItemsOnce(meta.id);
   final crypto = ListCrypto(meta.keyBytes);
   final pending = items
       .where((i) => !i.purchased)
-      .map((i) => widgetItemFromEncrypted(crypto, i.name, i.category))
+      .map((i) => widgetItemFromEncrypted(crypto, i.name, i.category, learning))
       .toList();
 
   final c = renderWidgetContent(meta.name, pending);

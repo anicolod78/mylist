@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../models/category.dart';
+import 'category_learning.dart';
 import 'crypto_service.dart';
 
 /// Nome della classe AppWidgetProvider lato Android.
@@ -10,14 +11,14 @@ const String kAndroidWidgetName = 'ShoppingWidgetProvider';
 /// Un articolo pendente pronto per il widget: nome + categoria effettiva.
 typedef WidgetItem = ({String name, ShoppingCategory category});
 
-/// Decifra nome e categoria di un articolo e ne ricava la categoria effettiva.
-WidgetItem widgetItemFromEncrypted(
-    ListCrypto crypto, String encName, String? encCategory) {
+/// Decifra nome e categoria di un articolo e ne ricava la categoria effettiva,
+/// tenendo conto anche delle categorie apprese dalle correzioni manuali.
+WidgetItem widgetItemFromEncrypted(ListCrypto crypto, String encName,
+    String? encCategory, CategoryLearning learning) {
   final name = crypto.decryptText(encName);
-  final category = encCategory != null
-      ? ShoppingCategory.byId(crypto.decryptText(encCategory))
-      : ShoppingCategory.classify(name);
-  return (name: name, category: category);
+  final overrideId =
+      encCategory != null ? crypto.decryptText(encCategory) : null;
+  return (name: name, category: learning.resolve(name, overrideId));
 }
 
 /// Compone titolo e corpo del widget dalla lista preferita, ordinando gli

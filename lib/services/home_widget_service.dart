@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../state/followed_lists_controller.dart';
+import 'category_learning.dart';
 import 'crypto_service.dart';
 import 'firestore_repository.dart';
 import 'widget_content.dart';
@@ -16,13 +17,16 @@ import 'widget_content.dart';
 class HomeWidgetService {
   FirestoreRepository? _repo;
   FollowedListsController? _lists;
+  CategoryLearning? _learning;
   StreamSubscription? _sub;
   String? _boundFavId;
 
-  void bind(FirestoreRepository repo, FollowedListsController lists) {
+  void bind(FirestoreRepository repo, FollowedListsController lists,
+      CategoryLearning learning) {
     if (kIsWeb) return;
     _repo = repo;
     _lists = lists;
+    _learning = learning;
     lists.addListener(_onListsChanged);
     _resubscribe();
   }
@@ -46,7 +50,8 @@ class HomeWidgetService {
     _sub = _repo!.itemsStream(fav.id).listen((snap) {
       final pending = snap.items
           .where((i) => !i.purchased)
-          .map((i) => widgetItemFromEncrypted(crypto, i.name, i.category))
+          .map((i) =>
+              widgetItemFromEncrypted(crypto, i.name, i.category, _learning!))
           .toList();
       final c = renderWidgetContent(fav.name, pending);
       pushWidgetData(c.title, c.body);

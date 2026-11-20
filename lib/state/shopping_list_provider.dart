@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/category.dart';
 import '../models/shopping_item.dart';
+import '../services/category_learning.dart';
 import '../services/crypto_service.dart';
 import '../services/firestore_repository.dart';
 import '../services/message_parser.dart';
@@ -33,7 +34,8 @@ enum SyncStatus {
 /// snapshot (Firestore applica subito le modifiche in locale, quindi la
 /// risposta è immediata anche offline).
 class ShoppingListProvider extends ChangeNotifier {
-  ShoppingListProvider(this._repo, this.listId, List<int>? keyBytes)
+  ShoppingListProvider(this._repo, this.listId, List<int>? keyBytes,
+      this._learning)
       : _crypto = ListCrypto(keyBytes) {
     _sub = _repo.itemsStream(listId).listen((snap) {
       _items
@@ -52,6 +54,7 @@ class ShoppingListProvider extends ChangeNotifier {
   final FirestoreRepository _repo;
   final String listId;
   final ListCrypto _crypto;
+  final CategoryLearning _learning;
 
   final List<ShoppingItem> _items = [];
   bool _loading = true;
@@ -75,10 +78,14 @@ class ShoppingListProvider extends ChangeNotifier {
         category: i.category == null ? null : _crypto.decryptText(i.category!),
       );
 
-  /// Categoria effettiva: override manuale se presente, altrimenti dedotta.
-  ShoppingCategory categoryOf(ShoppingItem i) => i.category != null
-      ? ShoppingCategory.byId(i.category)
-      : ShoppingCategory.classify(i.name);
+  /// Categoria effettiva: override sull'articolo, poi regola appresa, poi
+  /// euristica statica.
+  ShoppingCategory categoryOf(ShoppingItem i) =>
+      _learning.resolve(i.name, i.category);
+
+  /// Categoria che verrebbe assegnata automaticamente a un nome (appresa o
+  /// statica), per mostrarla nell'opzione "Automatico".
+  ShoppingCategory autoCategoryFor(String name) => _learning.auto(name);
 
   List<ShoppingItem> get pending =>
       _items.where((i) => !i.purchased).toList();
@@ -142,13 +149,21 @@ class ShoppingListProvider extends ChangeNotifier {
     _repo.rename(listId, id, _crypto.encryptText(trimmed));
   }
 
-  /// Imposta l'override di categoria; [category] null = torna ad automatico.
+  /// Imposta l'override di categoria sul singolo articolo (sincronizzato,
+  /// cifrato); [category] null = torna ad automatico.
   void setCategory(String id, ShoppingCategory? category) {
     _repo.setCategory(
       listId,
       id,
       category == null ? null : _crypto.encryptText(category.id),
     );
+  }
+
+  /// Registra la scelta manuale per arricchire il classificatore: gli articoli
+  /// futuri con lo stesso nome verranno categorizzati così in automatico.
+  Future<void> rememberCategory(String name, ShoppingCategory category) async {
+    await _learning.remember(name, category);
+    notifyListeners(); // riflette l'apprendimento su articoli con lo stesso nome
   }
 
   void removeItem(String id) => _repo.remove(listId, id);
