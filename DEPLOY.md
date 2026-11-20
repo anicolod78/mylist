@@ -1,47 +1,41 @@
-# Deploy della web app su GitHub Pages
+# Deploy della web app (repo privato)
 
-La web app Flutter è pubblicabile gratuitamente su **GitHub Pages** tramite la
-GitHub Action in `.github/workflows/deploy.yml` (build + deploy automatici a
-ogni push su `main`).
+Il repository è **privato**, quindi GitHub Pages (piano gratuito) non può
+pubblicarlo: il vecchio workflow è stato rimosso. La web app si pubblica su un
+hosting statico gratuito tramite **drag-drop**, senza CLI.
 
-## Passi (una volta sola)
+## Build
 
-1. **Crea un repository PUBBLICO** sul tuo GitHub (Pages è gratis sui repo
-   pubblici; sui privati serve un piano a pagamento). Nome a piacere, es.
-   `mylist`.
+```bash
+flutter build web --release
+```
 
-2. **Collega e pubblica** il codice (dalla cartella del progetto):
-   ```bash
-   git init
-   git add .
-   git commit -m "mylist: lista della spesa condivisa"
-   git branch -M main
-   git remote add origin https://github.com/<tuo-utente>/<nome-repo>.git
-   git push -u origin main
-   ```
+Produce la cartella `build/web` (già pronta, con il file `_redirects` per il
+routing SPA). La base-href resta `/` (hosting alla radice del dominio).
 
-3. **Abilita Pages via Actions**: su GitHub → **Settings → Pages → Build and
-   deployment → Source = GitHub Actions**. Il workflow parte da solo (o
-   lancialo da **Actions → Deploy web to GitHub Pages → Run workflow**).
+## Pubblicazione (scegline uno)
 
-4. **Autorizza il dominio su Firebase** (necessario per il login anonimo):
-   Firebase Console → **Authentication → Settings → Domini autorizzati** →
-   aggiungi `\<tuo-utente\>.github.io`.
+### Netlify Drop (più semplice)
+1. Vai su https://app.netlify.com/drop
+2. Trascina la **cartella `build/web`** (o lo zip) nell'area di rilascio.
+3. Ottieni subito un URL `https://<nome>.netlify.app/`.
+4. Per aggiornare: ri-esegui il build e ri-trascina (o, se "claimi" il sito,
+   puoi ricaricare la stessa destinazione).
 
-Fatto: il sito sarà su `https://<tuo-utente>.github.io/<nome-repo>/`.
+### Cloudflare Pages
+1. Dashboard Cloudflare → **Workers & Pages** → **Create** → **Pages** →
+   **Upload assets**.
+2. Carica `build/web`. Ottieni un URL `https://<progetto>.pages.dev/`.
 
 ## Note
-
-- La `base-href` viene impostata automaticamente dal nome del repository. Se usi
-  un repo "user site" (`<utente>.github.io`), la base-href va messa a `/`
-  invece che `/<nome-repo>/` — chiedi e adatto il workflow.
-- `firebase_options.dart` è committato: contiene solo **chiavi client pubbliche**
-  (le API key Firebase sono pensate per stare nel client). La sicurezza è data
-  dalle **regole Firestore** + **domini autorizzati**, non dalla segretezza
-  della chiave.
-- Le **chiavi di cifratura** delle liste NON sono nel repo: stanno nel
-  `localStorage` del browser di ciascun utente. Cancellando i dati del sito si
-  perde la chiave locale → per riaprire una lista cifrata serve di nuovo il suo
-  *codice di condivisione*.
-- `receive_sharing_intent` non funziona su web: sul sito si usa l'incolla
-  manuale del messaggio (stesso parser). Su Android funziona nativamente.
+- `_redirects` (`/* /index.html 200`) gestisce il routing come SPA ed è
+  riconosciuto sia da Netlify sia da Cloudflare Pages.
+- **Firebase**: l'accesso anonimo funziona da qualsiasi dominio (i "domini
+  autorizzati" servono solo ai login OAuth). Se in futuro aggiungi un login
+  Google/OAuth, aggiungi il dominio dell'hosting in Firebase → Authentication →
+  Settings → Domini autorizzati.
+- `receive_sharing_intent`, widget home e aggiornamento in background sono
+  funzioni native Android: sul web sono disattivate in modo sicuro.
+- Per un deploy automatico da repo privato servirebbe collegare Netlify/
+  Cloudflare al repository (con build di Flutter personalizzata): più complesso,
+  non necessario per l'uso attuale.
