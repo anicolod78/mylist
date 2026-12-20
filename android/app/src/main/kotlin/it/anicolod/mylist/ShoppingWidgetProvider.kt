@@ -1,4 +1,4 @@
-package it.tndigit.mylist
+package it.anicolod.mylist
 
 import android.appwidget.AppWidgetManager
 import android.content.Context

@@ -15,7 +15,7 @@ import 'followed_lists_store.dart';
 import 'widget_content.dart';
 
 /// Nome univoco del task periodico di aggiornamento widget.
-const String kWidgetRefreshTask = 'it.tndigit.mylist.widgetRefresh';
+const String kWidgetRefreshTask = 'it.anicolod.mylist.widgetRefresh';
 
 /// Entry-point del worker di background. Deve essere una funzione top-level
 /// annotata con vm:entry-point perché gira in un isolate separato.
