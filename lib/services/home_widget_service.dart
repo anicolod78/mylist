@@ -53,7 +53,8 @@ class HomeWidgetService {
           .map((i) =>
               widgetItemFromEncrypted(crypto, i.name, i.category, _learning!))
           .toList();
-      final c = renderWidgetContent(fav.name, pending);
+      final c = renderWidgetContent(fav.name, pending,
+          categorized: fav.type.categorized);
       pushWidgetData(c.title, c.body);
     }, onError: (_) {});
   }

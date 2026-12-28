@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/category.dart';
+import '../models/list_type.dart';
 import '../models/shopping_item.dart';
 import '../services/category_learning.dart';
 import '../services/crypto_service.dart';
@@ -35,7 +36,7 @@ enum SyncStatus {
 /// risposta è immediata anche offline).
 class ShoppingListProvider extends ChangeNotifier {
   ShoppingListProvider(this._repo, this.listId, List<int>? keyBytes,
-      this._learning)
+      this._learning, this.type)
       : _crypto = ListCrypto(keyBytes) {
     _sub = _repo.itemsStream(listId).listen((snap) {
       _items
@@ -55,6 +56,10 @@ class ShoppingListProvider extends ChangeNotifier {
   final String listId;
   final ListCrypto _crypto;
   final CategoryLearning _learning;
+  final ListType type;
+
+  /// Se true gli articoli sono raggruppati per settore (lista spesa).
+  bool get categorized => type.categorized;
 
   final List<ShoppingItem> _items = [];
   bool _loading = true;
@@ -175,10 +180,18 @@ class ShoppingListProvider extends ChangeNotifier {
   }
 
   String buildShareText() {
-    final groups = pendingGrouped;
-    if (groups.isEmpty) return 'La lista della spesa è vuota.';
+    final items = pending;
+    if (items.isEmpty) return 'La lista è vuota.';
+
+    // Elenco semplice: lista piatta senza categorie.
+    if (!categorized) {
+      final lines = items.map((i) => '• ${i.name}').join('\n');
+      return 'Lista:\n$lines';
+    }
+
+    // Lista spesa: raggruppata per settore.
     final buffer = StringBuffer('Lista della spesa:');
-    for (final g in groups) {
+    for (final g in pendingGrouped) {
       buffer.write('\n\n${g.category.emoji} ${g.category.label}');
       for (final i in g.items) {
         buffer.write('\n• ${i.name}');

@@ -44,24 +44,33 @@ class FirestoreRepository {
       _lists.doc(listId).collection('items');
 
   /// Crea una nuova lista e ne restituisce l'ID di sharing.
-  Future<String> createList(String name) async {
+  /// [typeId] è il tipo lista ('shopping' | 'plain'), salvato in chiaro.
+  Future<String> createList(String name, String typeId) async {
     final doc = _lists.doc();
     await doc.set({
       'name': name,
+      'type': typeId,
       'createdAt': Timestamp.now(),
     });
     return doc.id;
   }
 
-  /// Restituisce il nome della lista se esiste, altrimenti null.
-  Future<String?> fetchListName(String listId) async {
+  /// Nome (cifrato) e tipo della lista, o null se non esiste.
+  Future<({String name, String? typeId})?> fetchListInfo(String listId) async {
     final snap = await _lists.doc(listId).get();
     if (!snap.exists) return null;
-    return (snap.data()?['name'] as String?) ?? 'Lista';
+    final data = snap.data();
+    return (
+      name: (data?['name'] as String?) ?? 'Lista',
+      typeId: data?['type'] as String?,
+    );
   }
 
   Future<void> renameList(String listId, String name) =>
       _lists.doc(listId).update({'name': name});
+
+  Future<void> setListType(String listId, String typeId) =>
+      _lists.doc(listId).update({'type': typeId});
 
   /// Stream in tempo reale degli elementi della lista, dai più recenti.
   /// Include i metadata (`isFromCache`, `hasPendingWrites`) per derivare lo

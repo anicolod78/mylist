@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../models/list_type.dart';
 import '../models/shopping_list_meta.dart';
 import '../services/crypto_service.dart';
 import '../services/firestore_repository.dart';
@@ -57,20 +58,45 @@ class FollowedListsController extends ChangeNotifier {
 
   /// Crea una nuova lista CIFRATA su Firestore e la aggiunge alle seguite.
   /// Genera una chiave AES nuova, tenuta solo sul dispositivo.
-  Future<ShoppingListMeta> createList(String name) async {
+  Future<ShoppingListMeta> createList(String name,
+      {ListType type = ListType.shopping}) async {
     final cleaned = name.trim().isEmpty ? 'Lista della spesa' : name.trim();
     final keyBytes = ListCrypto.generateKey();
     final crypto = ListCrypto(keyBytes);
-    final id = await _repo.createList(crypto.encryptText(cleaned));
+    final id = await _repo.createList(crypto.encryptText(cleaned), type.id);
     final meta = ShoppingListMeta(
       id: id,
       name: cleaned,
       key: base64.encode(keyBytes),
+      type: type,
     );
     _lists.insert(0, meta);
     await _persist();
     notifyListeners();
     return meta;
+  }
+
+  /// Modifica nome e/o tipo di una lista già seguita (su Firestore e in locale).
+  Future<void> updateList(String id, {String? name, ListType? type}) async {
+    final idx = _lists.indexWhere((l) => l.id == id);
+    if (idx == -1) return;
+    final meta = _lists[idx];
+
+    final newName = name?.trim();
+    if (newName != null && newName.isNotEmpty && newName != meta.name) {
+      final crypto = ListCrypto(meta.keyBytes);
+      await _repo.renameList(id, crypto.encryptText(newName));
+    }
+    if (type != null && type != meta.type) {
+      await _repo.setListType(id, type.id);
+    }
+
+    _lists[idx] = meta.copyWith(
+      name: (newName != null && newName.isNotEmpty) ? newName : null,
+      type: type,
+    );
+    await _persist();
+    notifyListeners();
   }
 
   /// Aggiunge una lista esistente tramite codice di condivisione
@@ -84,21 +110,22 @@ class FollowedListsController extends ChangeNotifier {
       return 'Questa lista è già tra le tue.';
     }
 
-    String? encName;
+    ({String name, String? typeId})? info;
     try {
-      encName = await _repo.fetchListName(id);
+      info = await _repo.fetchListInfo(id);
     } catch (_) {
       return 'Errore di rete durante la verifica del codice.';
     }
-    if (encName == null) return 'Nessuna lista trovata con questo codice.';
+    if (info == null) return 'Nessuna lista trovata con questo codice.';
 
     final crypto = ListCrypto(parsed.key);
     _lists.insert(
       0,
       ShoppingListMeta(
         id: id,
-        name: crypto.decryptText(encName),
+        name: crypto.decryptText(info.name),
         key: parsed.key == null ? null : base64.encode(parsed.key!),
+        type: ListType.byId(info.typeId),
       ),
     );
     await _persist();

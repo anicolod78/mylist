@@ -158,6 +158,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       context: context,
       builder: (ctx) => _EditItemDialog(
         initialName: item.name,
+        // Il selettore di settore ha senso solo per le liste spesa.
+        showCategory: provider.categorized,
         // override corrente (null = automatico)
         overrideCategory: item.category == null
             ? null
@@ -168,6 +170,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     );
     if (result == null || result.name.trim().isEmpty) return;
     provider.editItem(item.id, result.name);
+    if (!provider.categorized) return; // elenco semplice: niente categorie
     provider.setCategory(item.id, result.auto ? null : result.category);
     // Se l'utente ha scelto un settore, lo impara per gli articoli futuri.
     if (!result.auto && result.category != null) {
@@ -299,7 +302,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       return _EmptyState(onPaste: () => _pasteMessage(provider));
     }
 
-    final grouped = provider.pendingGrouped;
+    final pending = provider.pending;
     final purchased = provider.purchased;
 
     _ItemTile tile(item) => _ItemTile(
@@ -314,19 +317,23 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
       children: [
-        if (grouped.isEmpty)
+        if (pending.isEmpty)
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text('Tutto spuntato! Conferma gli acquisti qui sotto.'),
           )
-        else
-          for (final g in grouped) ...[
+        else if (provider.categorized)
+          // Lista spesa: raggruppata per settore.
+          for (final g in provider.pendingGrouped) ...[
             _SectionHeader(
               label: '${g.category.emoji}  ${g.category.label}',
               count: g.items.length,
             ),
             ...g.items.map(tile),
-          ],
+          ]
+        else
+          // Elenco semplice: lista piatta.
+          ...pending.map(tile),
         if (purchased.isNotEmpty) ...[
           const Divider(height: 24),
           _SectionHeader(
@@ -404,11 +411,13 @@ class _EditResult {
 class _EditItemDialog extends StatefulWidget {
   const _EditItemDialog({
     required this.initialName,
+    required this.showCategory,
     required this.overrideCategory,
     required this.autoCategory,
   });
 
   final String initialName;
+  final bool showCategory;
   final ShoppingCategory? overrideCategory;
   final ShoppingCategory autoCategory;
 
@@ -444,32 +453,34 @@ class _EditItemDialogState extends State<_EditItemDialog> {
               border: OutlineInputBorder(),
             ),
           ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            initialValue: _selected,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Settore',
-              border: OutlineInputBorder(),
+          if (widget.showCategory) ...[
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _selected,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Settore',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: _auto,
+                  child: Text(
+                    'Automatico (${widget.autoCategory.emoji} ${widget.autoCategory.label})',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                ...ShoppingCategory.values.map(
+                  (c) => DropdownMenuItem(
+                    value: c.id,
+                    child: Text('${c.emoji}  ${c.label}',
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ],
+              onChanged: (v) => setState(() => _selected = v ?? _auto),
             ),
-            items: [
-              DropdownMenuItem(
-                value: _auto,
-                child: Text(
-                  'Automatico (${widget.autoCategory.emoji} ${widget.autoCategory.label})',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              ...ShoppingCategory.values.map(
-                (c) => DropdownMenuItem(
-                  value: c.id,
-                  child: Text('${c.emoji}  ${c.label}',
-                      overflow: TextOverflow.ellipsis),
-                ),
-              ),
-            ],
-            onChanged: (v) => setState(() => _selected = v ?? _auto),
-          ),
+          ],
         ],
       ),
       actions: [

@@ -7,6 +7,7 @@ import '../services/crypto_service.dart';
 import '../services/firestore_repository.dart';
 import '../state/followed_lists_controller.dart';
 import '../state/shopping_list_provider.dart';
+import '../widgets/list_edit_dialog.dart';
 import '../widgets/sharing_id_dialog.dart';
 import '../widgets/text_input_dialog.dart';
 import 'shopping_list_screen.dart';
@@ -36,10 +37,9 @@ class _ListsScreenState extends State<ListsScreen> {
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            ChangeNotifierProvider(
-          create: (_) =>
-              ShoppingListProvider(repo, meta.id, meta.keyBytes, learning),
+        builder: (_) => ChangeNotifierProvider(
+          create: (_) => ShoppingListProvider(
+              repo, meta.id, meta.keyBytes, learning, meta.type),
           child: ShoppingListScreen(
             listId: meta.id,
             listName: meta.name,
@@ -51,18 +51,18 @@ class _ListsScreenState extends State<ListsScreen> {
   }
 
   Future<void> _createList() async {
-    final name = await showDialog<String>(
+    final result = await showDialog<ListEditResult>(
       context: context,
-      builder: (_) => const TextInputDialog(
+      builder: (_) => const ListEditDialog(
         title: 'Nuova lista',
-        hint: 'Es. Spesa settimanale',
         confirmLabel: 'Crea',
       ),
     );
-    if (name == null || !mounted) return;
+    if (result == null || !mounted) return;
     final controller = context.read<FollowedListsController>();
     try {
-      final meta = await controller.createList(name);
+      final meta =
+          await controller.createList(result.name, type: result.type);
       if (!mounted) return;
       await showSharingIdDialog(context,
           listName: meta.name,
@@ -72,6 +72,22 @@ class _ListsScreenState extends State<ListsScreen> {
     } catch (_) {
       if (mounted) _snack('Errore nella creazione della lista.');
     }
+  }
+
+  Future<void> _editList(ShoppingListMeta meta) async {
+    final result = await showDialog<ListEditResult>(
+      context: context,
+      builder: (_) => ListEditDialog(
+        title: 'Modifica lista',
+        confirmLabel: 'Salva',
+        initialName: meta.name,
+        initialType: meta.type,
+      ),
+    );
+    if (result == null || !mounted) return;
+    await context
+        .read<FollowedListsController>()
+        .updateList(meta.id, name: result.name, type: result.type);
   }
 
   Future<void> _addByCode() async {
@@ -163,7 +179,9 @@ class _ListsScreenState extends State<ListsScreen> {
                       ),
                       title: Text(meta.name),
                       subtitle: Text(
-                        fav ? 'Preferita · si apre all\'avvio' : 'ID: ${meta.id}',
+                        fav
+                            ? '${meta.type.emoji} ${meta.type.label} · preferita'
+                            : '${meta.type.emoji} ${meta.type.label}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -176,6 +194,8 @@ class _ListsScreenState extends State<ListsScreen> {
                               _snack(fav
                                   ? 'Preferita rimossa'
                                   : '"${meta.name}" si aprirà all\'avvio');
+                            case 'edit':
+                              _editList(meta);
                             case 'share':
                               showSharingIdDialog(context,
                                   listName: meta.name,
@@ -195,6 +215,14 @@ class _ListsScreenState extends State<ListsScreen> {
                               title: Text(fav
                                   ? 'Rimuovi dai preferiti'
                                   : 'Apri all\'avvio (preferita)'),
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.edit_outlined),
+                              title: Text('Modifica (nome / tipo)'),
                             ),
                           ),
                           const PopupMenuItem(

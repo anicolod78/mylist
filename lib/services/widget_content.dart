@@ -21,13 +21,20 @@ WidgetItem widgetItemFromEncrypted(ListCrypto crypto, String encName,
   return (name: name, category: learning.resolve(name, overrideId));
 }
 
-/// Compone titolo e corpo del widget dalla lista preferita, ordinando gli
-/// articoli per settore merceologico e anteponendo l'emoji della categoria.
+/// Compone titolo e corpo del widget dalla lista preferita.
+/// Se [categorized] è true ordina per settore e antepone l'emoji di categoria;
+/// altrimenti (elenco semplice) mantiene l'ordine e usa un semplice "•".
 ({String title, String body}) renderWidgetContent(
-    String listName, List<WidgetItem> pending) {
-  final sorted = [...pending]
-    ..sort((a, b) => a.category.index.compareTo(b.category.index));
-  final lines = sorted.map((e) => '${e.category.emoji}  ${e.name}').toList();
+    String listName, List<WidgetItem> pending,
+    {required bool categorized}) {
+  final List<String> lines;
+  if (categorized) {
+    final sorted = [...pending]
+      ..sort((a, b) => a.category.index.compareTo(b.category.index));
+    lines = sorted.map((e) => '${e.category.emoji}  ${e.name}').toList();
+  } else {
+    lines = pending.map((e) => '•  ${e.name}').toList();
+  }
 
   final title = '$listName (${lines.length})';
   final String body;

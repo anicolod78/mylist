@@ -64,7 +64,8 @@ Future<void> refreshFavoriteWidget() async {
       .map((i) => widgetItemFromEncrypted(crypto, i.name, i.category, learning))
       .toList();
 
-  final c = renderWidgetContent(meta.name, pending);
+  final c = renderWidgetContent(meta.name, pending,
+      categorized: meta.type.categorized);
   await pushWidgetData(c.title, c.body);
 }
 
