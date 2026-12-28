@@ -1,0 +1,122 @@
+rules_version = '2';
+
+// Regole di sicurezza per mylist.
+//
+// Modello dell'app: le liste stanno in `lists/{listId}` e i loro articoli in
+// `lists/{listId}/items/{itemId}`. L'identificativo di condivisione e' il
+// `listId` stesso: chi lo conosce puo' aprire la lista. Il contenuto (nome
+// della lista, nome e settore degli articoli) e' cifrato sul dispositivo, la
+// chiave viaggia solo nel codice di condivisione e non arriva mai qui.
+//
+// Queste regole quindi non decidono CHI e' autorizzato - non c'e' un concetto
+// di proprietario - ma limitano cio' che si puo' fare conoscendo o non
+// conoscendo un listId:
+//
+//   - nessuno puo' elencare le liste esistenti (niente enumerazione);
+//   - nessuno puo' cancellare una lista;
+//   - si puo' scrivere solo nella forma che l'app usa davvero;
+//   - la data di creazione non si riscrive.
+//
+// Il listId e' un ID automatico di Firestore: 20 caratteri su 62 simboli,
+// circa 119 bit, non indovinabile a tentativi.
+//
+// Nota sulle liste vecchie: alcune possono non avere tutti i campi (sono nate
+// prima del tipo lista e della cifratura). Le regole di aggiornamento
+// controllano i campi presenti senza pretenderli tutti, cosi' quelle liste
+// restano modificabili.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // L'app accede con un account anonimo creato all'avvio.
+    function autenticato() {
+      return request.auth != null;
+    }
+
+    // I testi arrivano cifrati in base64, quindi piu' lunghi dell'originale:
+    // il limite serve a evitare abusi, non a stringere.
+    function testo(v) {
+      return v is string && v.size() <= 20000;
+    }
+
+    // Documento risultante dalla scrittura.
+    function nuovo() {
+      return request.resource.data;
+    }
+
+    function ha(campo) {
+      return campo in nuovo();
+    }
+
+    // La data di creazione deve restare quella che era (o restare assente).
+    function createdAtInvariato() {
+      return nuovo().get('createdAt', null) == resource.data.get('createdAt', null);
+    }
+
+    function tipoValido() {
+      // Il tipo resta in chiaro: 'shopping' o 'plain'. Volendo stringere,
+      // sostituire con: nuovo().type in ['shopping', 'plain']
+      return nuovo().type is string && nuovo().type.size() <= 32;
+    }
+
+    match /lists/{listId} {
+
+      // Lettura di una lista di cui si conosce l'id.
+      allow get: if autenticato();
+
+      // Enumerare la collezione non serve all'app: l'elenco delle liste
+      // seguite sta sul dispositivo. Negandolo, un id sconosciuto resta
+      // sconosciuto.
+      allow list: if false;
+
+      allow create: if autenticato()
+                    && nuovo().keys().hasAll(['name', 'createdAt'])
+                    && nuovo().keys().hasOnly(['name', 'type', 'createdAt'])
+                    && testo(nuovo().name)
+                    && nuovo().createdAt is timestamp
+                    && (!ha('type') || tipoValido());
+
+      // Si possono cambiare nome e tipo, non la data di creazione.
+      allow update: if autenticato()
+                    && nuovo().keys().hasOnly(['name', 'type', 'createdAt'])
+                    && (!ha('name') || testo(nuovo().name))
+                    && (!ha('type') || tipoValido())
+                    && createdAtInvariato();
+
+      // L'app non cancella le liste: chi smette di seguirne una la toglie
+      // solo dal proprio dispositivo. Senza questo divieto, chiunque abbia
+      // il codice potrebbe distruggere la lista di tutti.
+      allow delete: if false;
+
+      match /items/{itemId} {
+
+        // Qui l'app interroga davvero la collezione (ordinata per data),
+        // quindi serve anche 'list'. Si arriva comunque solo conoscendo il
+        // listId del documento padre.
+        allow read: if autenticato();
+
+        allow create: if autenticato()
+                      && nuovo().keys().hasAll(['name', 'purchased', 'createdAt'])
+                      && nuovo().keys().hasOnly(['name', 'purchased', 'category', 'createdAt'])
+                      && testo(nuovo().name)
+                      && nuovo().purchased is bool
+                      && nuovo().createdAt is timestamp
+                      && (!ha('category') || testo(nuovo().category));
+
+        allow update: if autenticato()
+                      && nuovo().keys().hasOnly(['name', 'purchased', 'category', 'createdAt'])
+                      && (!ha('name') || testo(nuovo().name))
+                      && (!ha('purchased') || nuovo().purchased is bool)
+                      && (!ha('category') || testo(nuovo().category))
+                      && createdAtInvariato();
+
+        allow delete: if autenticato();
+      }
+    }
+
+    // Tutto il resto e' chiuso.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

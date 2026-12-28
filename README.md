@@ -65,9 +65,29 @@ amministratore Firebase compreso, legge soltanto testo cifrato.
 | Stato spuntato dell'articolo | sì |
 | Data di creazione | sì |
 
-Le regole di sicurezza di Firestore non stanno in questo repository ma nella
-console Firebase: sono loro a decidere chi può leggere e scrivere i documenti.
-La cifratura protegge il contenuto, non l'accesso.
+### Regole di sicurezza
+
+La cifratura protegge il contenuto, non l'accesso: a decidere chi può leggere e
+scrivere sono le regole di Firestore, in `firestore.rules`. In sintesi:
+
+- le liste non si possono elencare (chi non ha un `listId` non lo trova);
+- le liste non si possono cancellare, nemmeno conoscendone il codice;
+- si scrive solo nella forma che l'app usa, e la data di creazione non si
+  riscrive.
+
+Il file in questo repository è la copia versionata. Quelle che contano sono le
+regole pubblicate nella console Firebase (Firestore Database → Regole): vanno
+confrontate con questo file prima di pubblicarle, e provate nel Playground
+della console. Casi utili da simulare:
+
+| Operazione | Percorso | Atteso |
+|---|---|---|
+| `get` autenticato | `/lists/<listId>` | consentito |
+| `list` autenticato | `/lists` | negato |
+| `delete` autenticato | `/lists/<listId>` | negato |
+| `get` non autenticato | `/lists/<listId>` | negato |
+| `create` con `name`, `purchased`, `createdAt` | `/lists/<listId>/items/<id>` | consentito |
+| `update` con un campo estraneo | `/lists/<listId>/items/<itemId>` | negato |
 
 I testi cifrati hanno prefisso `v1:`, così le liste create prima della cifratura
 restano leggibili (retrocompatibilità).
